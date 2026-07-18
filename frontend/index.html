@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>StudyMate — Ask your notes</title>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0f1320;
+    --panel:     #161b2c;
+    --card:      #1b2136;
+    --border:    #2b3352;
+    --border-lt: #37406459;
+    --text:      #e9ecf5;
+    --muted:     #8891ab;
+    --gold:      #d4a24e;
+    --gold-dim:  #d4a24e33;
+    --sage:      #6fae8e;
+    --coral:     #e0765c;
+    --serif:     'Source Serif 4', serif;
+    --sans:      'Inter', sans-serif;
+    --mono:      'JetBrains Mono', monospace;
+    --radius:    10px;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  body { font-size: 14.5px; }
+
+  .shell { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+
+  /* ── Sidebar ── */
+  .sidebar { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  .brand { padding: 22px 20px 18px; border-bottom: 1px solid var(--border); }
+  .brand-mark { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .brand-mark .glyph {
+    width: 28px; height: 28px; border-radius: 7px; background: var(--gold);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--serif); font-weight: 700; color: #1a1200; font-size: 14px;
+  }
+  .brand-mark h1 { font-family: var(--serif); font-size: 18px; font-weight: 600; letter-spacing: 0.01em; }
+  .brand p { color: var(--muted); font-size: 12px; margin-left: 38px; }
+
+  .upload-zone {
+    margin: 16px; padding: 18px 14px; border: 1.5px dashed var(--border-lt);
+    border-radius: var(--radius); text-align: center; cursor: pointer;
+    transition: border-color .2s, background .2s;
+  }
+  .upload-zone:hover, .upload-zone.dragover { border-color: var(--gold); background: var(--gold-dim); }
+  .upload-zone svg { opacity: .6; margin-bottom: 6px; }
+  .upload-zone .u-title { font-size: 13px; font-weight: 500; }
+  .upload-zone .u-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .upload-zone.dragover .u-title { color: var(--gold); }
+
+  .doc-list { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+  .doc-list-label { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 4px 8px 8px; }
+  .doc-item {
+    display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 8px;
+    margin-bottom: 3px; transition: background .15s;
+  }
+  .doc-item:hover { background: var(--card); }
+  .doc-item .d-icon { width: 26px; height: 26px; border-radius: 6px; background: var(--card); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:12px; flex-shrink:0; }
+  .doc-item .d-info { flex: 1; min-width: 0; }
+  .doc-item .d-name { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc-item .d-meta { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
+  .doc-item .d-del { color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s, color .15s; font-size: 15px; line-height: 1; padding: 4px; }
+  .doc-item:hover .d-del { opacity: 1; }
+  .doc-item .d-del:hover { color: var(--coral); }
+  .empty-docs { padding: 20px 10px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+  .llm-status { margin: 0 16px 16px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 11px; font-family: var(--mono); display:flex; align-items:center; gap:7px; }
+  .llm-status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink:0; }
+  .llm-status.on .dot { background: var(--sage); box-shadow: 0 0 6px var(--sage); }
+  .llm-status.off .dot { background: var(--coral); }
+
+  /* ── Main ── */
+  .main { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  .thread { flex: 1; overflow-y: auto; padding: 28px 0; }
+  .thread-inner { max-width: 720px; margin: 0 auto; padding: 0 24px; }
+
+  .welcome { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .welcome h2 { font-family: var(--serif); font-size: 24px; color: var(--text); font-weight: 600; margin-bottom: 8px; }
+  .welcome p { font-size: 13.5px; max-width: 380px; margin: 0 auto; line-height: 1.6; }
+
+  .turn { margin-bottom: 30px; }
+  .q-bubble { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--text); margin-bottom: 14px; line-height: 1.4; }
+  .a-body { font-size: 14.5px; line-height: 1.7; color: #d3d7e5; white-space: pre-wrap; }
+  .a-mode-tag {
+    display: inline-block; font-family: var(--mono); font-size: 10px; padding: 2px 7px;
+    border-radius: 4px; margin-bottom: 10px; letter-spacing: .03em;
+  }
+  .a-mode-tag.llm { background: var(--sage)22; color: var(--sage); border: 1px solid var(--sage)55; }
+  .a-mode-tag.fallback { background: var(--gold-dim); color: var(--gold); border: 1px solid var(--gold)55; }
+  .a-mode-tag.empty { background: var(--coral)22; color: var(--coral); border: 1px solid var(--coral)55; }
+
+  .sources { margin-top: 16px; }
+  .sources-label { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 8px; }
+  .source-card {
+    border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; overflow: hidden;
+    background: var(--card);
+  }
+  .source-head {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; user-select: none;
+  }
+  .source-head .s-num { font-family: var(--mono); font-size: 11px; color: var(--gold); width: 16px; }
+  .source-head .s-name { font-size: 12.5px; font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .score-bar { width: 56px; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; flex-shrink: 0; }
+  .score-bar-fill { height: 100%; background: linear-gradient(90deg, var(--gold), var(--sage)); }
+  .score-num { font-family: var(--mono); font-size: 10.5px; color: var(--muted); width: 32px; text-align: right; flex-shrink: 0; }
+  .source-chevron { color: var(--muted); font-size: 10px; transition: transform .15s; flex-shrink: 0; }
+  .source-card.open .source-chevron { transform: rotate(90deg); }
+  .source-body { max-height: 0; overflow: hidden; transition: max-height .2s ease; }
+  .source-card.open .source-body { max-height: 300px; }
+  .source-body-inner { padding: 0 12px 12px 38px; font-size: 12.5px; color: var(--muted); line-height: 1.6; font-family: var(--serif); }
+
+  .timing { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 12px; }
+
+  /* ── Composer ── */
+  .composer-wrap { border-top: 1px solid var(--border); background: var(--panel); padding: 16px 24px 20px; }
+  .composer { max-width: 720px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-end; }
+  .composer textarea {
+    flex: 1; resize: none; background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.4;
+    max-height: 120px; min-height: 44px;
+  }
+  .composer textarea:focus { outline: none; border-color: var(--gold); }
+  .composer textarea::placeholder { color: var(--muted); }
+  .send-btn {
+    width: 44px; height: 44px; border-radius: 10px; border: none; background: var(--gold);
+    color: #1a1200; font-size: 16px; cursor: pointer; flex-shrink: 0; display:flex; align-items:center; justify-content:center;
+    transition: opacity .15s;
+  }
+  .send-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .composer-hint { max-width: 720px; margin: 8px auto 0; font-size: 11px; color: var(--muted); text-align: center; }
+
+  .typing { display: flex; gap: 4px; padding: 4px 0; }
+  .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: bounce 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .15s; }
+  .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity:.5 } 30% { transform: translateY(-4px); opacity:1 } }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <div class="glyph">S</div>
+        <h1>StudyMate</h1>
+      </div>
+      <p>Ask questions, get cited answers</p>
+    </div>
+
+    <label class="upload-zone" id="uploadZone">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+      <div class="u-title">Upload a document</div>
+      <div class="u-sub">PDF, TXT or MD — drag or click</div>
+      <input type="file" id="fileInput" accept=".pdf,.txt,.md" multiple/>
+    </label>
+
+    <div class="doc-list" id="docList">
+      <div class="doc-list-label">Library</div>
+      <div class="empty-docs" id="emptyDocs">No documents yet.<br/>Upload one to start asking questions.</div>
+    </div>
+
+    <div class="llm-status off" id="llmStatus">
+      <div class="dot"></div>
+      <span id="llmStatusText">Checking LLM connection…</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="thread" id="thread">
+      <div class="thread-inner">
+        <div class="welcome" id="welcome">
+          <h2>What are you studying?</h2>
+          <p>Upload your notes, papers, or docs on the left, then ask a question. Every answer shows exactly which passage it came from.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <textarea id="questionInput" placeholder="Ask something about your documents…" rows="1"></textarea>
+        <button class="send-btn" id="sendBtn">↑</button>
+      </div>
+      <div class="composer-hint">Answers are grounded only in the documents you've uploaded.</div>
+    </div>
+  </main>
+</div>
+
+<script>
+const API = '/api';
+let documents = [];
+
+// ── Auto-resize textarea ──
+const questionInput = document.getElementById('questionInput');
+questionInput.addEventListener('input', () => {
+  questionInput.style.height = 'auto';
+  questionInput.style.height = Math.min(questionInput.scrollHeight, 120) + 'px';
+});
+questionInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion(); }
+});
+
+// ── Health check ──
+async function checkHealth() {
+  const el = document.getElementById('llmStatus');
+  const txt = document.getElementById('llmStatusText');
+  try {
+    const r = await fetch(API + '/health', { signal: AbortSignal.timeout(3000) });
+    const data = await r.json();
+    if (data.llm_configured) {
+      el.className = 'llm-status on';
+      txt.textContent = 'LLM generation enabled';
+    } else {
+      el.className = 'llm-status off';
+      txt.textContent = 'No API key — extractive mode';
+    }
+  } catch {
+    el.className = 'llm-status off';
+    txt.textContent = 'Backend unreachable';
+  }
+}
+
+// ── Document list ──
+async function loadDocuments() {
+  try {
+    const r = await fetch(API + '/documents');
+    const data = await r.json();
+    documents = data.documents || [];
+    renderDocList();
+  } catch (e) { console.error(e); }
+}
+
+function renderDocList() {
+  const list = document.getElementById('docList');
+  const label = '<div class="doc-list-label">Library</div>';
+  if (documents.length === 0) {
+    list.innerHTML = label + '<div class="empty-docs" id="emptyDocs">No documents yet.<br/>Upload one to start asking questions.</div>';
+    return;
+  }
+  list.innerHTML = label + documents.map(d => `
+    <div class="doc-item">
+      <div class="d-icon">${extIcon(d.doc_name)}</div>
+      <div class="d-info">
+        <div class="d-name" title="${escapeHtml(d.doc_name)}">${escapeHtml(d.doc_name)}</div>
+        <div class="d-meta">${d.chunks} chunks</div>
+      </div>
+      <div class="d-del" onclick="deleteDoc('${d.doc_id}')">×</div>
+    </div>
+  `).join('');
+}
+
+function extIcon(name) {
+  const ext = name.split('.').pop().toLowerCase();
+  return ext === 'pdf' ? '📄' : '📝';
+}
+
+async function deleteDoc(docId) {
+  await fetch(API + '/documents/' + docId, { method: 'DELETE' });
+  loadDocuments();
+}
+
+// ── Upload ──
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+
+fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  handleFiles(e.dataTransfer.files);
+});
+
+async function handleFiles(files) {
+  for (const file of files) {
+    const originalTitle = uploadZone.querySelector('.u-title').textContent;
+    uploadZone.querySelector('.u-title').textContent = `Indexing ${file.name}…`;
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const r = await fetch(API + '/documents', { method: 'POST', body: fd });
+      const data = await r.json();
+      if (!r.ok) alert(data.error || 'Upload failed');
+    } catch (e) {
+      alert('Upload failed: ' + e.message);
+    }
+    uploadZone.querySelector('.u-title').textContent = originalTitle;
+  }
+  fileInput.value = '';
+  loadDocuments();
+}
+
+// ── Chat ──
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function scrollToBottom() {
+  const thread = document.getElementById('thread');
+  thread.scrollTop = thread.scrollHeight;
+}
+
+async function sendQuestion() {
+  const q = questionInput.value.trim();
+  if (!q) return;
+  if (documents.length === 0) { alert('Upload a document first.'); return; }
+
+  document.getElementById('welcome')?.remove();
+  questionInput.value = '';
+  questionInput.style.height = 'auto';
+
+  const thread = document.getElementById('thread').querySelector('.thread-inner');
+  const turnEl = document.createElement('div');
+  turnEl.className = 'turn';
+  turnEl.innerHTML = `
+    <div class="q-bubble">${escapeHtml(q)}</div>
+    <div class="typing"><span></span><span></span><span></span></div>
+  `;
+  thread.appendChild(turnEl);
+  scrollToBottom();
+
+  document.getElementById('sendBtn').disabled = true;
+
+  try {
+    const r = await fetch(API + '/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q, top_k: 4 }),
+    });
+    const data = await r.json();
+    renderAnswer(turnEl, data);
+  } catch (e) {
+    turnEl.querySelector('.typing').outerHTML = `<div class="a-body">Request failed: ${escapeHtml(e.message)}</div>`;
+  }
+
+  document.getElementById('sendBtn').disabled = false;
+  scrollToBottom();
+}
+
+function renderAnswer(turnEl, data) {
+  const modeMap = {
+    llm: { cls: 'llm', label: 'GENERATED FROM SOURCES' },
+    extractive_fallback: { cls: 'fallback', label: 'EXTRACTIVE (NO LLM KEY)' },
+    extractive_fallback_error: { cls: 'fallback', label: 'EXTRACTIVE (LLM ERROR)' },
+    no_context: { cls: 'empty', label: 'NO MATCH FOUND' },
+  };
+  const modeInfo = modeMap[data.mode] || { cls: 'fallback', label: data.mode || '' };
+
+  const sourcesHtml = (data.sources && data.sources.length) ? `
+    <div class="sources">
+      <div class="sources-label">Sources (${data.sources.length})</div>
+      ${data.sources.map((s, i) => `
+        <div class="source-card" onclick="this.classList.toggle('open')">
+          <div class="source-head">
+            <div class="s-num">[${i + 1}]</div>
+            <div class="s-name">${escapeHtml(s.doc_name)} · chunk ${s.chunk_index}</div>
+            <div class="score-bar"><div class="score-bar-fill" style="width:${Math.round(s.score * 100)}%"></div></div>
+            <div class="score-num">${(s.score * 100).toFixed(0)}%</div>
+            <div class="source-chevron">▶</div>
+          </div>
+          <div class="source-body"><div class="source-body-inner">${escapeHtml(s.text)}</div></div>
+        </div>
+      `).join('')}
+    </div>
+  ` : '';
+
+  const timingHtml = data.timing_ms
+    ? `<div class="timing">retrieval ${data.timing_ms.retrieval}ms · generation ${data.timing_ms.generation}ms</div>`
+    : '';
+
+  turnEl.querySelector('.typing').outerHTML = `
+    <div class="a-mode-tag ${modeInfo.cls}">${modeInfo.label}</div>
+    <div class="a-body">${escapeHtml(data.answer)}</div>
+    ${sourcesHtml}
+    ${timingHtml}
+  `;
+}
+
+document.getElementById('sendBtn').addEventListener('click', sendQuestion);
+
+// ── Init ──
+checkHealth();
+loadDocuments();
+</script>
+</body>
+</html>
